@@ -1,0 +1,292 @@
+{
+  "info": {
+    "name": "ВышBuild — ДЗ 3",
+    "description": "Синхронная сдача → Store → Analysis → отчёт. В запросах загрузки выберите файл из examples. Сначала выполните Gateway / Сдать непустой файл.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gatewayUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "storeUrl",
+      "value": "http://localhost:5001"
+    },
+    {
+      "key": "analysisUrl",
+      "value": "http://localhost:5002"
+    },
+    {
+      "key": "assignmentId",
+      "value": "HW-3"
+    },
+    {
+      "key": "submissionId",
+      "value": ""
+    },
+    {
+      "key": "artifactId",
+      "value": ""
+    },
+    {
+      "key": "reportId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Gateway",
+      "item": [
+        {
+          "name": "Сдать непустой файл",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/submissions",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "studentId",
+                  "value": "student-1",
+                  "type": "text"
+                },
+                {
+                  "key": "assignmentId",
+                  "value": "{{assignmentId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "examples/project.txt"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.submission) { pm.collectionVariables.set('submissionId', data.submission.id); pm.collectionVariables.set('artifactId', data.submission.artifactId); }",
+                  "  if (data.report) pm.collectionVariables.set('reportId', data.report.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сдать пустой файл → Failed",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/submissions",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "studentId",
+                  "value": "student-1",
+                  "type": "text"
+                },
+                {
+                  "key": "assignmentId",
+                  "value": "{{assignmentId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "examples/empty.txt"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.submission) { pm.collectionVariables.set('submissionId', data.submission.id); pm.collectionVariables.set('artifactId', data.submission.artifactId); }",
+                  "  if (data.report) pm.collectionVariables.set('reportId', data.report.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить сдачу",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/submissions/{{submissionId}}"
+          }
+        },
+        {
+          "name": "Получить отчёт",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/reports/{{reportId}}"
+          }
+        },
+        {
+          "name": "Сводка по заданию",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/assignments/{{assignmentId}}/reports"
+          }
+        },
+        {
+          "name": "Скачать файл",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/artifacts/{{artifactId}}/content"
+          }
+        },
+        {
+          "name": "Повторить анализ сохранённой сдачи",
+          "request": {
+            "method": "POST",
+            "url": "{{gatewayUrl}}/submissions/{{submissionId}}/analyze"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code >= 200 && pm.response.code < 300) {",
+                  "  const data = pm.response.json();",
+                  "  if (data.submission) { pm.collectionVariables.set('submissionId', data.submission.id); pm.collectionVariables.set('artifactId', data.submission.artifactId); }",
+                  "  if (data.report) pm.collectionVariables.set('reportId', data.report.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Проверка процесса",
+          "request": {
+            "method": "GET",
+            "url": "{{gatewayUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Store",
+      "item": [
+        {
+          "name": "Сохранить файл отдельно",
+          "request": {
+            "method": "POST",
+            "url": "{{storeUrl}}/artifacts",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "examples/project.txt"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('artifactId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Метаданные файла",
+          "request": {
+            "method": "GET",
+            "url": "{{storeUrl}}/artifacts/{{artifactId}}"
+          }
+        },
+        {
+          "name": "Скачать исходные байты",
+          "request": {
+            "method": "GET",
+            "url": "{{storeUrl}}/artifacts/{{artifactId}}/content"
+          }
+        },
+        {
+          "name": "Проверка процесса",
+          "request": {
+            "method": "GET",
+            "url": "{{storeUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Analysis",
+      "item": [
+        {
+          "name": "Проверить сохранённый артефакт",
+          "request": {
+            "method": "POST",
+            "url": "{{analysisUrl}}/analyses",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"submission\": {\n    \"id\": \"{{$guid}}\",\n    \"studentId\": \"student-direct\",\n    \"assignmentId\": \"{{assignmentId}}\",\n    \"artifactId\": \"{{artifactId}}\",\n    \"submittedAt\": \"{{$isoTimestamp}}\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('reportId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить отчёт",
+          "request": {
+            "method": "GET",
+            "url": "{{analysisUrl}}/reports/{{reportId}}"
+          }
+        },
+        {
+          "name": "Сводка Analysis",
+          "request": {
+            "method": "GET",
+            "url": "{{analysisUrl}}/assignments/{{assignmentId}}/reports"
+          }
+        },
+        {
+          "name": "Проверка процесса",
+          "request": {
+            "method": "GET",
+            "url": "{{analysisUrl}}/health"
+          }
+        }
+      ]
+    }
+  ]
+}
