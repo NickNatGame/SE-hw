@@ -1,0 +1,153 @@
+@page
+@model ApiGateway.Pages.IndexModel
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>ВышBuild — проверка домашних работ</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+    <header>
+        <div>
+            <p class="eyebrow">КПО · ДОМАШНИЕ РАБОТЫ</p>
+            <h1>ВышBuild</h1>
+            <p>Загрузите работу и сразу получите результат проверки</p>
+        </div>
+        <a href="/swagger">Документация API ↗</a>
+    </header>
+    <section aria-labelledby="upload-title">
+        <h2 id="upload-title">Отправить работу</h2>
+        <form method="post" asp-page-handler="Upload" enctype="multipart/form-data" id="upload-form">
+            <div class="fields">
+                <label>Студент
+                    <input name="StudentId" value="@Model.StudentId" required maxlength="100" placeholder="student-1">
+                </label>
+                <label>Задание
+                    <input name="UploadAssignmentId" value="@Model.UploadAssignmentId" required maxlength="100" placeholder="HW-3">
+                </label>
+            </div>
+            <label>Файл с исходниками <span>до 10 МиБ</span>
+                <input name="UploadedFile" type="file" required>
+            </label>
+            <button type="submit">Загрузить и проверить</button>
+        </form>
+
+        @if (Model.LastSubmission != null)
+        {
+            BuildReport? report = Model.LastSubmission.Report;
+            <div id="result" class="message @Model.GetStatusClass(report)" role="status">
+                <p>@Model.GetStatusLabel(report)</p>
+                @if (report != null)
+                {
+                    @foreach (string detail in report.Details)
+                    {
+                        <p>@detail</p>
+                    }
+                    <p><a href="/reports/@report.Id">Открыть JSON отчёта</a></p>
+                }
+                <p>ID сдачи: @Model.LastSubmission.Submission.Id</p>
+            </div>
+        }
+
+        @if (Model.ErrorMessage != null)
+        {
+            <div id="result" class="message error" role="alert">
+                <p>@Model.ErrorMessage</p>
+                @if (Model.ErrorStatus != null)
+                {
+                    <p>Код ошибки: @Model.ErrorStatus</p>
+                }
+                @if (Model.RetrySubmissionId != null)
+                {
+                    <p>Сдача сохранена: @Model.RetrySubmissionId</p>
+                    <form method="post" asp-page-handler="Retry">
+                        <input type="hidden" name="submissionId" value="@Model.RetrySubmissionId">
+                        <input type="hidden" name="assignmentId" value="@Model.ReportAssignmentId">
+                        <button type="submit">Повторить проверку</button>
+                    </form>
+                }
+                @if (Model.SavedArtifactId != null)
+                {
+                    <p>ID файла: @Model.SavedArtifactId</p>
+                }
+            </div>
+        }
+    </section>
+
+    <section aria-labelledby="reports-title">
+        <h2 id="reports-title">Результаты по заданию</h2>
+        <form method="get" action="/" class="search" id="reports-form">
+            <label>Задание
+                <input name="assignmentId" value="@Model.ReportAssignmentId" required maxlength="100" placeholder="HW-3">
+            </label>
+            <button type="submit">Показать результаты</button>
+        </form>
+
+        @if (Model.SummaryError != null)
+        {
+            <p id="summary" class="message error" role="alert">@Model.SummaryError</p>
+        }
+        else if (Model.Summary == null)
+        {
+            <p id="summary">Укажите задание, чтобы увидеть все попытки сдачи.</p>
+        }
+        else if (Model.Summary.Total == 0)
+        {
+            <p id="summary">По этому заданию пока нет сдач.</p>
+        }
+        else
+        {
+            <p id="summary">Всего: @Model.Summary.Total · Успешно: @Model.Summary.Successful · Неуспешно: @Model.Summary.Failed · Ожидают проверки: @Model.Summary.Pending</p>
+            <div class="table-wrap" tabindex="0" aria-label="Таблица сдач с горизонтальной прокруткой">
+                <table>
+                    <caption class="sr-only">Сдачи и результаты проверок</caption>
+                    <thead><tr><th>Студент</th><th>Время сдачи (UTC)</th><th>Результат</th><th>Подробности</th><th>Действия</th></tr></thead>
+                    <tbody id="reports">
+                    @foreach (SubmissionResponse item in Model.Summary.Reports)
+                    {
+                        <tr>
+                            <td>@item.Submission.StudentId</td>
+                            <td>@item.Submission.SubmittedAt.UtcDateTime.ToString("dd.MM.yyyy HH:mm:ss")</td>
+                            <td><span class="badge @Model.GetStatusClass(item.Report)">@Model.GetStatusLabel(item.Report)</span></td>
+                            <td>
+                                @if (item.Report == null)
+                                {
+                                    <span>Запустите проверку повторно.</span>
+                                }
+                                else
+                                {
+                                    @foreach (string detail in item.Report.Details)
+                                    {
+                                        <p>@detail</p>
+                                    }
+                                }
+                            </td>
+                            <td>
+                                @if (item.Report == null)
+                                {
+                                    <form method="post" asp-page-handler="Retry">
+                                        <input type="hidden" name="submissionId" value="@item.Submission.Id">
+                                        <input type="hidden" name="assignmentId" value="@Model.ReportAssignmentId">
+                                        <button type="submit">Проверить</button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <p><a href="/reports/@item.Report.Id">Отчёт</a></p>
+                                }
+                                <a href="/artifacts/@item.Submission.ArtifactId/content">Скачать файл</a>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+</main>
+</body>
+</html>
