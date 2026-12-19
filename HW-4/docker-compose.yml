@@ -1,0 +1,117 @@
+name: vyshmarket
+
+x-service: &service
+  restart: unless-stopped
+  environment: &service-env
+    ASPNETCORE_URLS: http://+:8080
+    RabbitMq__Host: rabbitmq
+    RabbitMq__User: market
+    RabbitMq__Password: market-local-password
+    Logging__LogLevel__Microsoft.AspNetCore: Warning
+
+services:
+  orders-db:
+    image: postgres:16-alpine
+    stop_grace_period: 2m
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: orders
+      POSTGRES_PASSWORD: orders-local-password
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5541:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB -c 'SELECT 1' >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      start_period: 120s
+      retries: 120
+    restart: unless-stopped
+
+  payments-db:
+    image: postgres:16-alpine
+    stop_grace_period: 2m
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: payments-local-password
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5542:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD psql -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB -c 'SELECT 1' >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      start_period: 120s
+      retries: 120
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    stop_grace_period: 1m
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: market-local-password
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 60
+    restart: unless-stopped
+
+  orders:
+    <<: *service
+    build:
+      context: .
+      args: { SERVICE: OrdersService }
+    environment:
+      <<: *service-env
+      ConnectionStrings__Database: Host=orders-db;Database=orders;Username=orders;Password=orders-local-password;Timeout=5;Command Timeout=15
+    ports:
+      - "127.0.0.1:5101:8080"
+    depends_on:
+      orders-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  payments:
+    <<: *service
+    build:
+      context: .
+      args: { SERVICE: PaymentsService }
+    environment:
+      <<: *service-env
+      ConnectionStrings__Database: Host=payments-db;Database=payments;Username=payments;Password=payments-local-password;Timeout=5;Command Timeout=15
+    ports:
+      - "127.0.0.1:5102:8080"
+    depends_on:
+      payments-db: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  gateway:
+    restart: unless-stopped
+    build:
+      context: .
+      args: { SERVICE: ApiGateway }
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ReverseProxy__Clusters__orders__Destinations__primary__Address: http://orders:8080/
+      ReverseProxy__Clusters__payments__Destinations__primary__Address: http://payments:8080/
+    ports:
+      - "127.0.0.1:5100:8080"
+    depends_on:
+      orders: { condition: service_started }
+      payments: { condition: service_started }
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbit-data:
