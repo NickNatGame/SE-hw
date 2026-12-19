@@ -12,25 +12,42 @@ public sealed class PaymentResultHandler : IInboxHandler<PaymentCompleted>
         NpgsqlTransaction transaction, CancellationToken ct)
     {
         var status = OrderRules.FinalStatus(message);
+
         await using var select = connection.Command(
             "SELECT user_id,amount_minor,status,failure_reason FROM orders WHERE id=@id FOR UPDATE",
             transaction, ("id", message.OrderId));
-        string current;
-        string? reason;
+        string currentStatus;
+        string? currentFailureReason = null;
+
         await using (var reader = await select.ExecuteReaderAsync(ct))
         {
-            if (!await reader.ReadAsync(ct)) throw new InvalidMessageException("Result refers to an unknown order.");
+            if (!await reader.ReadAsync(ct))
+            {
+                throw new InvalidMessageException("Result refers to an unknown order.");
+            }
+
             if (reader.GetGuid(0) != message.UserId || reader.GetInt64(1) != message.AmountMinor)
+            {
                 throw new InvalidMessageException("Result does not match the order's owner or amount.");
-            current = reader.GetString(2);
-            reason = reader.IsDBNull(3) ? null : reader.GetString(3);
+            }
+
+            currentStatus = reader.GetString(2);
+            if (!reader.IsDBNull(3))
+            {
+                currentFailureReason = reader.GetString(3);
+            }
         }
-        if (current != OrderRules.New)
+
+        if (currentStatus != OrderRules.New)
         {
-            if (current != status || reason != message.FailureReason)
+            if (currentStatus != status || currentFailureReason != message.FailureReason)
+            {
                 throw new InvalidMessageException("Conflicting final payment result.");
-            return; // A new message_id with the same business outcome is also harmless.
+            }
+
+            return;
         }
+
         await using var update = connection.Command(
             "UPDATE orders SET status=@status, failure_reason=@reason WHERE id=@id AND status='NEW'",
             transaction, ("status", status), ("reason", message.FailureReason), ("id", message.OrderId));
