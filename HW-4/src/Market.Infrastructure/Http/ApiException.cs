@@ -1,6 +1,11 @@
 namespace Market.Infrastructure.Http;
 
-public sealed class ApiException(int statusCode, string message) : Exception(message)
+public sealed class ApiException : Exception
 {
-    public int StatusCode { get; } = statusCode;
+    public int StatusCode { get; }
+
+    public ApiException(int statusCode, string message) : base(message)
+    {
+        StatusCode = statusCode;
+    }
 }

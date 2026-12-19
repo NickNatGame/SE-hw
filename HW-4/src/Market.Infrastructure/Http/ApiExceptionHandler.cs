@@ -6,25 +6,76 @@ using Npgsql;
 
 namespace Market.Infrastructure.Http;
 
-public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : IExceptionHandler
+public sealed class ApiExceptionHandler : IExceptionHandler
 {
+    private readonly ILogger<ApiExceptionHandler> _logger;
+
+    public ApiExceptionHandler(ILogger<ApiExceptionHandler> logger)
+    {
+        _logger = logger;
+    }
+
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
-        var (status, detail) = exception switch
+        int status;
+        string detail;
+
+        if (exception is ApiException apiError)
         {
-            ApiException error => (error.StatusCode, error.Message),
-            ArgumentException error => (400, error.Message),
-            NpgsqlException => (503, "База данных временно недоступна. Повторите запрос."),
-            _ => (500, "Внутренняя ошибка сервера.")
-        };
-        if (status >= 500) logger.LogError(exception, "HTTP request failed: {TraceId}", context.TraceIdentifier);
+            status = apiError.StatusCode;
+            detail = apiError.Message;
+        }
+        else if (exception is ArgumentException)
+        {
+            status = 400;
+            detail = exception.Message;
+        }
+        else if (exception is NpgsqlException)
+        {
+            status = 503;
+            detail = "База данных временно недоступна. Повторите запрос.";
+        }
+        else
+        {
+            status = 500;
+            detail = "Внутренняя ошибка сервера.";
+        }
+
+        if (status >= 500)
+        {
+            _logger.LogError(exception, "HTTP request failed: {TraceId}", context.TraceIdentifier);
+        }
+
+        string title;
+        switch (status)
+        {
+            case 400:
+                title = "Некорректный запрос";
+                break;
+            case 404:
+                title = "Не найдено";
+                break;
+            case 409:
+                title = "Конфликт";
+                break;
+            case 503:
+                title = "Сервис недоступен";
+                break;
+            default:
+                title = "Ошибка";
+                break;
+        }
+
         context.Response.StatusCode = status;
-        await context.Response.WriteAsJsonAsync(new ProblemDetails
+        var problem = new ProblemDetails
         {
-            Status = status, Title = status switch { 400 => "Некорректный запрос", 404 => "Не найдено",
-                409 => "Конфликт", 503 => "Сервис недоступен", _ => "Ошибка" },
-            Detail = detail, Extensions = { ["traceId"] = context.TraceIdentifier }
-        }, cancellationToken: ct);
+            Status = status,
+            Title = title,
+            Detail = detail
+        };
+        problem.Extensions["traceId"] = context.TraceIdentifier;
+
+        await context.Response.WriteAsJsonAsync(problem, cancellationToken: ct);
         return true;
     }
 }

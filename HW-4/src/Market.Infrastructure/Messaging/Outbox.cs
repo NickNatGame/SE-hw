@@ -11,9 +11,10 @@ public static class Outbox
         CancellationToken ct) where T : IIntegrationEvent
     {
         message.Validate();
+        string payload = JsonSerializer.Serialize(message, EventJson.Options);
         await using var command = connection.Command(
             "INSERT INTO outbox(message_id,payload) VALUES (@id,@payload::jsonb)", transaction,
-            ("id", message.MessageId), ("payload", JsonSerializer.Serialize(message, EventJson.Options)));
+            ("id", message.MessageId), ("payload", payload));
         await command.ExecuteNonQueryAsync(ct);
     }
 }

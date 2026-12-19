@@ -3,8 +3,15 @@ using Microsoft.Extensions.Logging;
 
 namespace Market.Infrastructure.Messaging;
 
-public abstract class PollingWorker(ILogger logger) : BackgroundService
+public abstract class PollingWorker : BackgroundService
 {
+    private readonly ILogger _logger;
+
+    protected PollingWorker(ILogger logger)
+    {
+        _logger = logger;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();
@@ -12,15 +19,27 @@ public abstract class PollingWorker(ILogger logger) : BackgroundService
         {
             try
             {
-                if (!await RunOnceAsync(stoppingToken))
+                bool hasWork = await RunOnceAsync(stoppingToken);
+                if (!hasWork)
+                {
                     await Task.Delay(TimeSpan.FromMilliseconds(200), stoppingToken);
+                }
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
             catch (Exception exception)
             {
-                logger.LogError(exception, "Background operation failed; retrying in 2 seconds");
-                try { await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken); }
-                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
+                _logger.LogError(exception, "Background operation failed; retrying in 2 seconds");
+                try
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
             }
         }
     }

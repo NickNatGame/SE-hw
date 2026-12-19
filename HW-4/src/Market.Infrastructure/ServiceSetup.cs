@@ -14,10 +14,15 @@ public static class ServiceSetup
 {
     public static IServiceCollection AddMarketService<TEvent, THandler>(this IServiceCollection services,
         IConfiguration configuration, string incomingQueue, string outgoingQueue)
-        where TEvent : IIntegrationEvent where THandler : class, IInboxHandler<TEvent>
+        where TEvent : IIntegrationEvent
+        where THandler : class, IInboxHandler<TEvent>
     {
-        var connectionString = configuration.GetConnectionString("Database")
-            ?? throw new InvalidOperationException("ConnectionStrings:Database is required.");
+        string? connectionString = configuration.GetConnectionString("Database");
+        if (connectionString == null)
+        {
+            throw new InvalidOperationException("ConnectionStrings:Database is required.");
+        }
+
         services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
         services.AddSingleton<RabbitConnection>();
         services.AddSingleton(new MessagingRoute(incomingQueue, outgoingQueue));
@@ -26,6 +31,7 @@ public static class ServiceSetup
         services.AddHostedService<RabbitSubscriber<TEvent>>();
         services.AddHostedService<InboxWorker<TEvent>>();
         services.AddHostedService<OutboxWorker>();
+
         services.AddExceptionHandler<ApiExceptionHandler>();
         services.AddProblemDetails();
         services.AddControllers();
@@ -46,16 +52,26 @@ public static class ServiceSetup
     }
 }
 
-internal sealed class DatabaseHealthCheck(NpgsqlDataSource source) : IHealthCheck
+internal sealed class DatabaseHealthCheck : IHealthCheck
 {
+    private readonly NpgsqlDataSource _dataSource;
+
+    public DatabaseHealthCheck(NpgsqlDataSource source)
+    {
+        _dataSource = source;
+    }
+
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken ct = default)
     {
         try
         {
-            await using var command = source.CreateCommand("SELECT 1");
+            await using var command = _dataSource.CreateCommand("SELECT 1");
             await command.ExecuteScalarAsync(ct);
             return HealthCheckResult.Healthy();
         }
-        catch (Exception error) { return HealthCheckResult.Unhealthy("Database unavailable", error); }
+        catch (Exception error)
+        {
+            return HealthCheckResult.Unhealthy("Database unavailable", error);
+        }
     }
 }

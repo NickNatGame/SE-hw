@@ -8,7 +8,6 @@ public static class Schema
     {
         await using var connection = await source.OpenConnectionAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
-        // Serialize startup DDL across replicas. The lock is local to this service's database.
         await using var command = connection.Command("""
             SELECT pg_advisory_xact_lock(41024);
             CREATE TABLE IF NOT EXISTS inbox (
@@ -31,7 +30,6 @@ public static class Schema
             );
             CREATE INDEX IF NOT EXISTS ix_outbox_pending ON outbox(created_at) WHERE published_at IS NULL;
             """ + serviceSchema, transaction);
-        // Initial DDL can take longer than normal requests on a cold Docker volume.
         command.CommandTimeout = 120;
         await command.ExecuteNonQueryAsync(ct);
         await transaction.CommitAsync(ct);
