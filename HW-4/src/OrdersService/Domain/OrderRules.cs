@@ -12,13 +12,21 @@ public static class OrderRules
     {
         value = value?.Trim();
         if (string.IsNullOrWhiteSpace(value) || value.Length > 1000)
+        {
             throw new ArgumentException("Описание заказа должно содержать от 1 до 1000 символов.");
+        }
+
         return value;
     }
 
     public static string FinalStatus(PaymentCompleted result)
     {
         result.Validate();
-        return result.Succeeded ? Finished : Cancelled;
+        if (result.Succeeded)
+        {
+            return Finished;
+        }
+
+        return Cancelled;
     }
 }

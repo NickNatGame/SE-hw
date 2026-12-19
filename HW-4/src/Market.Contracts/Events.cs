@@ -19,7 +19,9 @@ public sealed record PaymentRequested(
     {
         EventRules.Identifiers(MessageId, OrderId, UserId);
         if (AmountMinor <= 0 || AmountMinor > Money.MaximumMinor)
+        {
             throw new ArgumentException("Invalid payment amount.");
+        }
     }
 }
 
@@ -34,9 +36,20 @@ public sealed record PaymentCompleted(
     public void Validate()
     {
         EventRules.Identifiers(MessageId, OrderId, UserId);
-        if (AmountMinor <= 0 || AmountMinor > Money.MaximumMinor ||
-            (Succeeded ? FailureReason is not null : FailureReason is not ("AccountNotFound" or "InsufficientFunds")))
+        if (AmountMinor <= 0 || AmountMinor > Money.MaximumMinor)
+        {
             throw new ArgumentException("Invalid payment result.");
+        }
+
+        if (Succeeded && FailureReason != null)
+        {
+            throw new ArgumentException("Invalid payment result.");
+        }
+
+        if (!Succeeded && FailureReason != "AccountNotFound" && FailureReason != "InsufficientFunds")
+        {
+            throw new ArgumentException("Invalid payment result.");
+        }
     }
 }
 
@@ -44,7 +57,13 @@ internal static class EventRules
 {
     public static void Identifiers(params Guid[] ids)
     {
-        if (ids.Any(id => id == Guid.Empty)) throw new ArgumentException("Empty event identifier.");
+        foreach (Guid id in ids)
+        {
+            if (id == Guid.Empty)
+            {
+                throw new ArgumentException("Empty event identifier.");
+            }
+        }
     }
 }
 
