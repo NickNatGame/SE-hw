@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 docker compose up -d --wait orders-db payments-db rabbitmq
-dotnet build VyshMarket.sln -c Release
+dotnet build VyshMarket.sln -c Release -p:EnableProjectDataOnBuild=false
 pids=()
 cleanup() {
   if ((${#pids[@]})); then
